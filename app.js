@@ -1,160 +1,43 @@
 (() => {
-  "use strict";
-  const API = (window.CHAT_CONFIG?.API_BASE || "").replace(/\/$/, "");
-  const $ = (id) => document.getElementById(id);
-  const els = {
-    connection:$("connection"), online:$("online"), memberCount:$("member-count"),
-    messages:$("messages"), nameRow:$("name-row"), nameForm:$("name-form"),
-    nickname:$("nickname"), selfName:$("self-name"), selfAvatar:$("self-avatar"),
-    changeName:$("change-name"), message:$("message"), send:$("send"),
-    form:$("send-form"), notice:$("notice"), adminOpen:$("admin-open"),
-    adminPanel:$("admin-panel"), adminClose:$("admin-close"),
-    loginForm:$("login-form"), password:$("admin-password"),
-    login:$("admin-login"), actions:$("admin-actions"), reset:$("reset-chat"),
-    logout:$("admin-logout"), emoji:$("emoji-button"), mobileMenu:$("mobile-menu"),
-    sidebar:document.querySelector(".sidebar")
-  };
-  let nickname = localStorage.getItem("chat_nickname") || "";
-  let socket = null, reconnectTimer = null, connectionId = 0;
-  let adminToken = sessionStorage.getItem("chat_admin_token") || "";
-  let lastMessageDay = "";
-
-  function note(text) { els.notice.textContent = text || ""; }
-  function initials(name) { return [...(name || "?")].slice(0,2).join("").toUpperCase(); }
-  function updateProfile() {
-    els.selfName.textContent = nickname || "방문자";
-    els.selfAvatar.textContent = initials(nickname);
-  }
-  function timeLabel(value) {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"});
-  }
-  function dayLabel(value) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-    return date.toLocaleDateString("ko-KR",{year:"numeric",month:"long",day:"numeric"});
-  }
-  function showEmpty(text) {
-    els.messages.replaceChildren();
-    const empty = document.createElement("div");
-    empty.className = "welcome";
-    const mark = document.createElement("div"); mark.className = "welcome-icon"; mark.textContent = "#";
-    const heading = document.createElement("h2"); heading.textContent = text;
-    const desc = document.createElement("p"); desc.textContent = "이 채널에서 첫 번째 메시지를 남겨보세요.";
-    empty.append(mark,heading,desc); els.messages.append(empty);
-  }
-  function renderMessage(m) {
-    const day = dayLabel(m.createdAt);
-    if (day && day !== lastMessageDay) {
-      const divider = document.createElement("div");
-      divider.className = "day-divider";
-      divider.textContent = day;
-      divider.style.cssText = "text-align:center;color:#777e8d;font-size:10px;padding:14px 0;border-bottom:1px solid #292c36;margin-bottom:10px";
-      els.messages.append(divider); lastMessageDay = day;
-    }
-    const item = document.createElement("article"); item.className = "message";
-    const avatar = document.createElement("div"); avatar.className = "message-avatar"; avatar.textContent = initials(m.nickname);
-    const content = document.createElement("div"); content.className = "message-content";
-    const meta = document.createElement("div"); meta.className = "message-meta";
-    const name = document.createElement("span"); name.className = "message-name"; name.textContent = m.nickname || "익명";
-    const time = document.createElement("time"); time.className = "message-time"; time.textContent = timeLabel(m.createdAt);
-    const body = document.createElement("div"); body.className = "message-body"; body.textContent = m.text || "";
-    meta.append(name,time); content.append(meta,body); item.append(avatar,content); els.messages.append(item);
-    els.messages.scrollTop = els.messages.scrollHeight;
-  }
-  function setOnline(count) {
-    const label = "온라인 " + count + "명";
-    els.online.textContent = label; els.memberCount.textContent = String(count);
-  }
-  function disconnect() {
-    clearTimeout(reconnectTimer); reconnectTimer = null; connectionId++;
-    const old = socket; socket = null;
-    if (old) { old.onclose = null; old.close(); }
-    els.connection.classList.remove("online");
-    els.message.disabled = true; els.send.disabled = true;
-  }
-  function connect() {
-    if (!API || API.includes("YOUR-WORKER")) { note("채팅 서버 주소가 설정되지 않았습니다."); return; }
-    if (!nickname) { els.nameRow.hidden = false; els.message.disabled = true; els.send.disabled = true; return; }
-    clearTimeout(reconnectTimer); reconnectTimer = null;
-    const old = socket; socket = null; if (old) { old.onclose = null; old.close(); }
-    const id = ++connectionId;
-    const url = API.replace(/^http/,"ws") + "/ws?nickname=" + encodeURIComponent(nickname);
-    const current = new WebSocket(url); socket = current;
-    current.addEventListener("open",() => {
-      if (socket !== current || id !== connectionId) return;
-      els.connection.classList.add("online"); els.message.disabled = false; els.send.disabled = false; note("");
-    });
-    current.addEventListener("message",(event) => {
-      if (socket !== current || id !== connectionId) return;
-      let data; try { data = JSON.parse(event.data); } catch { return; }
-      if (data.type === "history") {
-        els.messages.replaceChildren(); lastMessageDay = "";
-        if (!Array.isArray(data.messages) || !data.messages.length) showEmpty("일반 채널에 오신 것을 환영합니다");
-        else data.messages.forEach(renderMessage);
-      } else if (data.type === "message") {
-        if (els.messages.querySelector(".welcome")) { els.messages.replaceChildren(); lastMessageDay = ""; }
-        renderMessage(data.message || {});
-      } else if (data.type === "online") setOnline(Number(data.count) || 0);
-      else if (data.type === "reset") { lastMessageDay = ""; showEmpty("채팅 기록이 초기화되었습니다"); }
-      else if (data.type === "error") note(data.message || "오류가 발생했습니다.");
-    });
-    current.addEventListener("close",() => {
-      if (socket !== current || id !== connectionId) return;
-      socket = null; els.connection.classList.remove("online");
-      els.message.disabled = true; els.send.disabled = true;
-      note("서버 연결이 끊겼습니다. 다시 연결하는 중…");
-      reconnectTimer = setTimeout(() => { if (!socket && id === connectionId) connect(); },2500);
-    });
-    current.addEventListener("error",() => { if (socket === current) current.close(); });
-  }
-  els.nameForm.addEventListener("submit",(event) => {
-    event.preventDefault(); const value = els.nickname.value.trim();
-    if (!value) return note("닉네임을 입력하세요.");
-    if ([...value].length > 20) return note("닉네임은 20자 이하여야 합니다.");
-    nickname = value; localStorage.setItem("chat_nickname",nickname);
-    els.nameRow.hidden = true; updateProfile(); note(""); connect(); els.message.focus();
-  });
-  els.changeName.addEventListener("click",() => {
-    els.nickname.value = nickname; els.nameRow.hidden = false; els.nickname.focus();
-  });
-  els.form.addEventListener("submit",(event) => {
-    event.preventDefault(); const text = els.message.value.trim();
-    if (!text) return;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return note("서버에 연결된 뒤 전송할 수 있습니다.");
-    socket.send(JSON.stringify({type:"message",text})); els.message.value = ""; els.message.focus();
-  });
-  els.emoji.addEventListener("click",() => {
-    const choices = ["😀","😂","😊","👍","❤️","🎉","🤔","🔥"];
-    const selected = prompt("추가할 이모지를 입력하세요.\n" + choices.join(" "));
-    if (selected) { els.message.value += selected; els.message.focus(); }
-  });
-  els.mobileMenu.addEventListener("click",() => els.sidebar.classList.toggle("open"));
-  els.adminOpen.addEventListener("click",() => { els.adminPanel.hidden = false; updateAdminUI(); els.sidebar.classList.remove("open"); });
-  els.adminClose.addEventListener("click",() => { els.adminPanel.hidden = true; });
-  els.adminPanel.addEventListener("click",(event) => { if (event.target === els.adminPanel) els.adminPanel.hidden = true; });
-  function updateAdminUI() { els.login.hidden = !!adminToken; els.actions.hidden = !adminToken; }
-  els.loginForm.addEventListener("submit",async(event) => {
-    event.preventDefault();
-    try {
-      const response = await fetch(API + "/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:els.password.value})});
-      const data = await response.json(); if (!response.ok) throw new Error(data.error || "로그인에 실패했습니다.");
-      adminToken = data.token; sessionStorage.setItem("chat_admin_token",adminToken); els.password.value = ""; updateAdminUI(); note("관리자 로그인 완료");
-    } catch(error) { note(error.message || "로그인에 실패했습니다."); }
-  });
-  els.reset.addEventListener("click",async() => {
-    if (!confirm("모든 채팅 기록을 삭제할까요? 이 작업은 되돌릴 수 없습니다.")) return;
-    try {
-      const response = await fetch(API + "/api/admin/reset",{method:"POST",headers:{Authorization:"Bearer " + adminToken}});
-      const data = await response.json(); if (!response.ok) throw new Error(data.error || "초기화에 실패했습니다.");
-      note("채팅 기록을 초기화했습니다.");
-    } catch(error) { note(error.message || "초기화에 실패했습니다."); }
-  });
-  els.logout.addEventListener("click",() => {
-    adminToken = ""; sessionStorage.removeItem("chat_admin_token"); updateAdminUI(); note("로그아웃했습니다.");
-  });
-  updateAdminUI(); updateProfile();
-  if (nickname) { els.nameRow.hidden = true; connect(); }
-  else { els.nameRow.hidden = false; showEmpty("일반 채널에 오신 것을 환영합니다"); }
-  window.addEventListener("beforeunload",disconnect);
+"use strict";
+const API=(window.CHAT_CONFIG?.API_BASE||"").replace(/\/$/,""),$=id=>document.getElementById(id);
+const e={connection:$("connection"),online:$("online"),memberCount:$("member-count"),messages:$("messages"),nameRow:$("name-row"),nameForm:$("name-form"),nickname:$("nickname"),selfName:$("self-name"),selfAvatar:$("self-avatar"),changeName:$("change-name"),message:$("message"),send:$("send"),form:$("send-form"),notice:$("notice"),adminOpen:$("admin-open"),adminPanel:$("admin-panel"),adminClose:$("admin-close"),loginForm:$("login-form"),password:$("admin-password"),login:$("admin-login"),actions:$("admin-actions"),reset:$("reset-chat"),logout:$("admin-logout"),attach:$("attach-button"),fileInput:$("file-input"),preview:$("attachment-preview"),mobileMenu:$("mobile-menu"),sidebar:document.querySelector(".sidebar")};
+let nickname=localStorage.getItem("chat_nickname")||"",socket=null,reconnectTimer=null,connectionId=0,adminToken=sessionStorage.getItem("chat_admin_token")||"",pendingFiles=[],uploading=false,lastDay="";
+const initials=s=>[...(s||"?")].slice(0,2).join("").toUpperCase();
+function note(s){e.notice.textContent=s||""}
+function profile(){e.selfName.textContent=nickname||"방문자";e.selfAvatar.textContent=initials(nickname)}
+function time(v){const d=new Date(v);return isNaN(d)? "":d.toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})}
+function day(v){const d=new Date(v);return isNaN(d)?"":d.toLocaleDateString("ko-KR",{year:"numeric",month:"long",day:"numeric"})}
+function empty(t){e.messages.replaceChildren();const w=document.createElement("div");w.className="welcome";const i=document.createElement("div");i.className="welcome-icon";i.textContent="#";const h=document.createElement("h2");h.textContent=t;const p=document.createElement("p");p.textContent="이 채널에서 첫 번째 메시지를 남겨보세요.";w.append(i,h,p);e.messages.append(w)}
+function render(m){const d=day(m.createdAt);if(d&&d!==lastDay){const sep=document.createElement("div");sep.textContent=d;sep.style.cssText="text-align:center;color:#777e8d;font-size:10px;padding:14px 0;border-bottom:1px solid #292c36;margin-bottom:10px";e.messages.append(sep);lastDay=d}
+const item=document.createElement("article");item.className="message";const av=document.createElement("div");av.className="message-avatar";av.textContent=initials(m.nickname);const content=document.createElement("div");content.className="message-content";const meta=document.createElement("div");meta.className="message-meta";const name=document.createElement("span");name.className="message-name";name.textContent=m.nickname||"익명";const tm=document.createElement("time");tm.className="message-time";tm.textContent=time(m.createdAt);meta.append(name,tm);content.append(meta);
+if(m.text){const body=document.createElement("div");body.className="message-body";body.textContent=m.text;content.append(body)}
+if(Array.isArray(m.attachments)&&m.attachments.length){const gallery=document.createElement("div");gallery.className="message-images";for(const file of m.attachments){if(!file||!file.id)continue;const link=document.createElement("a");link.className="message-image-link";link.href=API+"/media/"+encodeURIComponent(file.id);link.target="_blank";link.rel="noopener noreferrer";const image=document.createElement("img");image.className="message-image";image.src=link.href;image.alt=file.name||"공유된 사진";image.loading="lazy";link.append(image);gallery.append(link)}content.append(gallery)}
+item.append(av,content);e.messages.append(item);e.messages.scrollTop=e.messages.scrollHeight}
+function online(n){e.online.textContent="온라인 "+n+"명";e.memberCount.textContent=String(n)}
+function disconnect(){clearTimeout(reconnectTimer);reconnectTimer=null;connectionId++;const old=socket;socket=null;if(old){old.onclose=null;old.close()}e.connection.classList.remove("online");e.message.disabled=true;e.send.disabled=true;e.attach.disabled=false}
+function connect(){if(!API){note("채팅 서버 주소가 설정되지 않았습니다.");return}if(!nickname){e.nameRow.hidden=false;return}clearTimeout(reconnectTimer);const old=socket;socket=null;if(old){old.onclose=null;old.close()}const id=++connectionId,ws=new WebSocket(API.replace(/^http/,"ws")+"/ws?nickname="+encodeURIComponent(nickname));socket=ws;
+ws.addEventListener("open",()=>{if(socket!==ws||id!==connectionId)return;e.connection.classList.add("online");e.message.disabled=false;e.send.disabled=false;note("")});
+ws.addEventListener("message",ev=>{if(socket!==ws||id!==connectionId)return;let d;try{d=JSON.parse(ev.data)}catch{return}if(d.type==="history"){e.messages.replaceChildren();lastDay="";if(!d.messages?.length)empty("일반 채널에 오신 것을 환영합니다");else d.messages.forEach(render)}else if(d.type==="message"){if(e.messages.querySelector(".welcome")){e.messages.replaceChildren();lastDay=""}render(d.message||{})}else if(d.type==="online")online(Number(d.count)||0);else if(d.type==="reset"){lastDay="";empty("채팅 기록이 초기화되었습니다")}else if(d.type==="error")note(d.message||"오류가 발생했습니다.")});
+ws.addEventListener("close",()=>{if(socket!==ws||id!==connectionId)return;socket=null;e.connection.classList.remove("online");e.message.disabled=true;e.send.disabled=true;note("서버 연결이 끊겼습니다. 다시 연결하는 중…");reconnectTimer=setTimeout(()=>{if(!socket&&id===connectionId)connect()},2500)});
+ws.addEventListener("error",()=>{if(socket===ws)ws.close()})}
+function paintPreview(){e.preview.replaceChildren();e.preview.hidden=!pendingFiles.length;pendingFiles.forEach((item,index)=>{const box=document.createElement("div");box.className="preview-item";const img=document.createElement("img");img.src=item.url;img.alt=item.file.name;const remove=document.createElement("button");remove.type="button";remove.className="preview-remove";remove.textContent="×";remove.setAttribute("aria-label","첨부 삭제");remove.addEventListener("click",()=>{URL.revokeObjectURL(item.url);pendingFiles.splice(index,1);paintPreview()});box.append(img,remove);e.preview.append(box)})}
+e.attach.addEventListener("click",()=>e.fileInput.click());
+e.fileInput.addEventListener("change",()=>{const selected=[...e.fileInput.files];if(pendingFiles.length+selected.length>5){note("사진은 한 번에 최대 5장까지 첨부할 수 있습니다.");e.fileInput.value="";return}for(const file of selected){if(!["image/jpeg","image/png","image/webp","image/gif"].includes(file.type)){note("JPG, PNG, WEBP, GIF 사진만 첨부할 수 있습니다.");continue}if(file.size>700*1024){note("사진 한 장은 700KB 이하여야 합니다.");continue}pendingFiles.push({file,url:URL.createObjectURL(file)})}if(pendingFiles.reduce((n,x)=>n+x.file.size,0)>3*1024*1024){pendingFiles.forEach(x=>URL.revokeObjectURL(x.url));pendingFiles=[];note("사진 전체 용량은 3MB 이하여야 합니다.")}paintPreview();e.fileInput.value=""});
+e.nameForm.addEventListener("submit",ev=>{ev.preventDefault();const v=e.nickname.value.trim();if(!v)return note("닉네임을 입력하세요.");if([...v].length>20)return note("닉네임은 20자 이하여야 합니다.");nickname=v;localStorage.setItem("chat_nickname",v);e.nameRow.hidden=true;profile();connect();e.message.focus()});
+e.changeName.addEventListener("click",()=>{e.nickname.value=nickname;e.nameRow.hidden=false;e.nickname.focus()});
+e.form.addEventListener("submit",async ev=>{ev.preventDefault();if(uploading)return;const text=e.message.value.trim();if(!text&&!pendingFiles.length)return;if(!socket||socket.readyState!==WebSocket.OPEN)return note("서버에 연결된 뒤 전송할 수 있습니다.");uploading=true;e.send.disabled=true;e.attach.disabled=true;let attachments=[];
+try{if(pendingFiles.length){note("사진 업로드 중…");const form=new FormData();pendingFiles.forEach(x=>form.append("files",x.file,x.file.name));const response=await fetch(API+"/api/upload",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"사진 업로드에 실패했습니다.");attachments=data.files||[]}
+if(socket&&socket.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:"message",text,attachments}));e.message.value="";pendingFiles.forEach(x=>URL.revokeObjectURL(x.url));pendingFiles=[];paintPreview();note("")}else throw new Error("서버 연결이 끊겼습니다. 다시 시도하세요.")
+}catch(err){note(err.message||"전송에 실패했습니다.")}finally{uploading=false;e.send.disabled=!socket||socket.readyState!==WebSocket.OPEN;e.attach.disabled=false;e.message.focus()}});
+e.message.addEventListener("keydown",ev=>{if(ev.key==="Enter"&&!ev.shiftKey){ev.preventDefault();e.form.requestSubmit()}});
+e.mobileMenu.addEventListener("click",()=>e.sidebar.classList.toggle("open"));
+e.adminOpen.addEventListener("click",()=>{e.adminPanel.hidden=false;updateAdmin();e.sidebar.classList.remove("open")});
+e.adminClose.addEventListener("click",()=>e.adminPanel.hidden=true);
+e.adminPanel.addEventListener("click",ev=>{if(ev.target===e.adminPanel)e.adminPanel.hidden=true});
+function updateAdmin(){e.login.hidden=!!adminToken;e.actions.hidden=!adminToken}
+e.loginForm.addEventListener("submit",async ev=>{ev.preventDefault();try{const r=await fetch(API+"/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:e.password.value})}),d=await r.json();if(!r.ok)throw Error(d.error||"로그인 실패");adminToken=d.token;sessionStorage.setItem("chat_admin_token",adminToken);e.password.value="";updateAdmin();note("관리자 로그인 완료")}catch(err){note(err.message)}});
+e.reset.addEventListener("click",async()=>{if(!confirm("모든 채팅 기록과 첨부 사진을 삭제할까요?"))return;try{const r=await fetch(API+"/api/admin/reset",{method:"POST",headers:{Authorization:"Bearer "+adminToken}}),d=await r.json();if(!r.ok)throw Error(d.error||"초기화 실패");note("채팅 기록을 초기화했습니다.")}catch(err){note(err.message)}});
+e.logout.addEventListener("click",()=>{adminToken="";sessionStorage.removeItem("chat_admin_token");updateAdmin();note("로그아웃했습니다.")});
+updateAdmin();profile();if(nickname){e.nameRow.hidden=true;connect()}else{e.nameRow.hidden=false;empty("일반 채널에 오신 것을 환영합니다")}window.addEventListener("beforeunload",disconnect);
 })();
