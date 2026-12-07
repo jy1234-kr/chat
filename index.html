@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css">
-  <script src="./config.js"></script>
-  <script defer src="./app.js"></script>
+  <link rel="stylesheet" href="./style.css?v=4">
+  <script src="./config.js?v=4"></script>
+  <script defer src="./app.js?v=4"></script>
 </head>
 <body>
   <div class="shell">
@@ -51,8 +51,8 @@
       </section>
 
       <form id="send-form" class="composer">
-        <div class="composer-inner"><button id="emoji-button" class="composer-tool" type="button" aria-label="이모지 추가" title="이모지">☺</button><input id="message" maxlength="2000" autocomplete="off" placeholder="일반 채널에 메시지 보내기" aria-label="메시지 입력" disabled><button id="send" class="send-button" type="submit" disabled aria-label="전송">↑</button></div>
-        <div class="composer-hint"><span>Enter로 전송</span><span>최대 2,000자</span></div>
+        <div class="composer-inner"><button id="attach-button" class="composer-tool" type="button" aria-label="사진 첨부" title="사진 첨부">＋</button><input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden><input id="message" maxlength="2000" autocomplete="off" placeholder="일반 채널에 메시지 보내기" aria-label="메시지 입력" disabled><button id="send" class="send-button" type="submit" disabled aria-label="전송">↑</button></div>
+        <div id="attachment-preview" class="attachment-preview" hidden></div><div class="composer-hint"><span>Enter로 전송 · Shift+Enter 줄바꿈</span><span>사진 최대 5장</span></div>
       </form>
       <div id="notice" class="notice" role="status" aria-live="polite"></div>
     </main>
