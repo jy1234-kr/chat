@@ -26,3 +26,40 @@
 .message-image{display:block;max-width:100%;width:auto;height:auto;max-height:280px;object-fit:contain}
 .uploading-note{font-size:11px;color:var(--accent2);padding:5px 2px}
 @media(max-width:650px){.message-image-link{max-width:min(240px,72vw)}.message-image{max-height:220px}.attachment-preview{padding:8px}.preview-item{width:64px;height:64px}}
+
+
+/* MINHUB / HARD EDGE VISUAL SYSTEM */
+:root{--bg:#101010;--panel:#181818;--panel2:#222;--line:#3a3a3a;--muted:#999;--text:#f1f1f1;--accent:#e34b32;--accent2:#ff725c;color-scheme:dark}
+html,body,.shell,.main-panel{background:#101010}
+.sidebar,.members-panel{background:#171717}
+*{border-radius:0!important;box-shadow:none!important}
+.brand-mark,.workspace-icon,.welcome-icon,.room-card-icon,.gate-icon{background:#e34b32;color:#111;border:1px solid #f06a52}
+.avatar,.message-avatar{background:#303030;color:#f2f2f2;border:1px solid #555}
+.channel,.workspace,.icon-button,.admin-link,.composer-tool{border:1px solid transparent}
+.channel{border-left:3px solid transparent;padding-left:10px}
+.channel.active{background:#292929;color:#fff;border-left-color:#e34b32}
+.channel.active span{color:#ff725c}
+.workspace{border:1px solid #353535;background:#202020}
+.channel-header{background:#151515;border-bottom:2px solid #e34b32}
+.hash{color:#e34b32}
+.live-indicator.online,.online-dot{background:#e34b32;box-shadow:none}
+.messages{scrollbar-color:#555 #151515}
+.welcome{border-bottom:1px solid #454545}
+.message{border-bottom:1px solid #252525;margin:0;padding:12px 8px}
+.message:hover{background:#1d1d1d}
+.message-body{color:#ddd}
+.composer{background:#101010;border-top:1px solid #393939}
+.composer-inner{background:#191919;border:1px solid #555}
+.composer-inner:focus-within{border-color:#e34b32}
+.send-button,.name-gate button,.modal form button,#login-form button{background:#e34b32;color:#111;border:1px solid #ff725c;font-weight:800}
+.send-button:not(:disabled):hover{background:#ff725c}
+.room-card,.name-gate,.modal,.admin-warning,.attachment-preview{background:#191919;border:1px solid #484848}
+.name-gate input,#login-form input{background:#101010;border:1px solid #555}
+.modal-backdrop{background:#000d}
+.modal{border:1px solid #666}
+.danger-button{background:#391d1a;border:1px solid #d45a48;color:#ffb7aa}
+.icon-button:hover,.composer-tool:hover{background:#303030;color:#fff;border-color:#555}
+.preview-item,.message-image-link{background:#111;border:1px solid #555}
+.preview-remove{background:#e34b32;color:#111}
+.attachment-preview{padding:8px}
+@media(max-width:650px){.sidebar{box-shadow:none!important;border-right:2px solid #e34b32}.channel-header{height:60px}.composer-inner{min-height:48px}}
